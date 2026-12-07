@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeenWay</title>
+<style>
+  :root { --bg:#f1f3f6; --card:#fff; --text:#1d2433; --muted:#6b7385; --line:#e3e6ec;
+          --accent:#0a84d6; --ok:#1fa45b; --bad:#d64545; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 24px;
+           font-weight:600; font-size:17px; }
+  main { max-width:880px; margin:0 auto; padding:20px 16px 60px; display:grid; gap:16px; }
+  .card { background:var(--card); border-radius:10px; padding:20px 22px;
+          box-shadow:0 1px 2px rgba(20,30,50,.06); }
+  h2 { margin:0 0 4px; font-size:16px; }
+  .hint { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .grow { flex:1; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); display:inline-block; }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--bad); }
+  .big { font-size:18px; font-weight:600; }
+  button { border:0; border-radius:7px; padding:9px 16px; font:inherit; cursor:pointer;
+           background:var(--accent); color:#fff; }
+  button.ghost { background:#eef3f9; color:var(--accent); }
+  button:disabled { opacity:.55; cursor:default; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:640px) { .cols { grid-template-columns:1fr; } }
+  label.col { font-weight:600; font-size:14px; display:block; margin-bottom:6px; }
+  textarea { width:100%; min-height:170px; border:1px solid var(--line); border-radius:7px;
+             padding:10px; font:14px/1.5 ui-monospace, Menlo, monospace; resize:vertical; }
+  textarea:focus { outline:2px solid #cfe5f7; border-color:var(--accent); }
+  .dev { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .dev:first-child { border-top:0; }
+  .dev .name { font-weight:500; }
+  .dev .sub { color:var(--muted); font-size:12px; }
+  .off .name { color:var(--muted); }
+  .switch { position:relative; width:42px; height:24px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; inset:0; background:#cdd3dc; border-radius:24px; transition:.15s; cursor:pointer; }
+  .slider:before { content:""; position:absolute; width:18px; height:18px; left:3px; top:3px;
+                   background:#fff; border-radius:50%; transition:.15s; }
+  input:checked + .slider { background:var(--accent); }
+  input:checked + .slider:before { transform:translateX(18px); }
+  input:disabled + .slider { opacity:.5; cursor:default; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2433;
+           color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:.2s; max-width:90%; }
+  #toast.show { opacity:1; } #toast.err { background:var(--bad); }
+  .filter { border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:inherit; width:220px; }
+  .srv { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .srv:first-child { border-top:0; }
+  .srv input { width:18px; height:18px; accent-color:var(--accent); margin:0; }
+  .srv .sub { color:var(--muted); font-size:12px; }
+  .sep { border-top:1px solid var(--line); margin:16px 0; }
+  #verdict { margin-top:10px; font-size:14px; min-height:1.4em; }
+  #verdict b.ok { color:var(--ok); } #verdict b.dir { color:var(--text); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .chip { background:#eef3f9; color:var(--accent); border-radius:16px; padding:6px 12px; font-size:13px; }
+  .chip.on { background:var(--accent); color:#fff; }
+  #entries { margin-top:10px; font:13px/1.7 ui-monospace, Menlo, monospace; columns:3 220px; column-gap:20px;
+             max-height:420px; overflow:auto; word-break:break-all; }
+</style>
+</head>
+<body>
+<header>KeenWay · VPN</header>
+<main>
+
+  <section class="card">
+    <div class="row">
+      <span class="dot" id="dot"></span>
+      <div class="grow">
+        <div class="big" id="state">Проверяю…</div>
+        <div class="hint" style="margin:0" id="exit"></div>
+      </div>
+      <button class="ghost" id="restart">Перезапустить</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Серверы VPN</h2>
+    <p class="hint">Вставьте ссылку подписки от провайдера — роутер сам возьмёт из неё все ключи.</p>
+    <div class="row">
+      <input class="filter grow" id="subUrl" placeholder="https://…/sub/…">
+      <button class="ghost" id="subBtn">Загрузить</button>
+    </div>
+    <div id="servers" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Мои сайты</h2>
+    <p class="hint">По одному на строку: сайт (youtube.com — вместе со всеми поддоменами) или IP-адрес.
+      Всё остальное работает как обычно: заблокированное — через VPN, остальное — напрямую.</p>
+    <div class="cols">
+      <div><label class="col">Всегда через VPN</label><textarea id="proxy" placeholder="example.com"></textarea></div>
+      <div><label class="col">Всегда напрямую</label><textarea id="direct" placeholder="bank.ru"></textarea></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button id="save">Сохранить</button></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div class="grow">
+        <h2>Списки заблокированных сайтов</h2>
+        <p class="hint" style="margin:0" id="updated"></p>
+      </div>
+      <button class="ghost" id="update">Обновить списки</button>
+    </div>
+    <div class="sep"></div>
+    <label class="col">Проверить, как откроется сайт</label>
+    <div class="row">
+      <input class="filter grow" id="checkQ" placeholder="youtube.com или IP-адрес">
+      <button class="ghost" id="checkBtn">Проверить</button>
+    </div>
+    <div id="verdict"></div>
+    <div class="sep"></div>
+    <label class="col">Что в списках</label>
+    <p class="hint" style="margin:0">Эти сайты и адреса автоматически идут через VPN.</p>
+    <div class="chips" id="chips"><button class="ghost" id="loadChips">Показать списки</button></div>
+    <div id="browser" style="display:none">
+      <input class="filter" id="browseQ" placeholder="Поиск в списке" style="margin-top:12px">
+      <span class="hint" id="found" style="margin-left:8px"></span>
+      <div id="entries"></div>
+      <button class="ghost" id="more" style="margin-top:10px;display:none">Показать ещё</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:6px">
+      <div class="grow">
+        <h2>Устройства</h2>
+        <p class="hint" style="margin:0">Включите, чтобы устройство отправляло через VPN вообще весь трафик.</p>
+      </div>
+      <input class="filter" id="filter" placeholder="Поиск">
+    </div>
+    <div id="devices"></div>
+    <button class="ghost" id="showOff" style="margin-top:10px;display:none"></button>
+  </section>
+
+</main>
+<div id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', err ? 6000 : 2500);
+}
+async function call(method, url, body) {
+  const r = await fetch(url, { method, headers: {'Content-Type':'application/json'},
+                               body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data && data.error || 'Ошибка');
+  return data;
+}
+async function busy(btn, text, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = text;
+  try { await fn(); } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = old;
+}
+
+async function loadStatus() {
+  try {
+    const s = await call('GET', '/api/status');
+    $('dot').className = 'dot ' + (s.running && s.exitIP ? 'ok' : 'bad');
+    $('state').textContent = !s.running ? 'VPN выключен' : s.exitIP ? 'VPN работает' : 'VPN запущен, но сервер не отвечает';
+    $('exit').textContent = s.exitIP ? 'Внешний адрес через VPN: ' + s.exitIP : '';
+    $('updated').textContent = s.listsUpdated ? 'Последнее обновление: ' + s.listsUpdated : 'Списки ещё не загружались';
+  } catch (e) { $('state').textContent = 'Нет связи с роутером'; $('dot').className = 'dot bad'; }
+}
+async function loadLists() {
+  const l = await call('GET', '/api/lists');
+  $('proxy').value = l.proxy.join('\n'); $('direct').value = l.direct.join('\n');
+}
+let devs = [], showOff = false;
+async function loadDevices() { devs = await call('GET', '/api/devices'); renderDevices(); }
+function renderDevices() {
+  const q = $('filter').value.toLowerCase();
+  const box = $('devices'); box.innerHTML = '';
+  // отключённые прячем, кроме тех, что уже в VPN, — пока не попросят или не ищут
+  const hidden = devs.filter(d => !d.active && !d.full).length;
+  $('showOff').textContent = showOff ? 'Скрыть устройства не в сети' : `Показать устройства не в сети (${hidden})`;
+  $('showOff').style.display = q || !hidden ? 'none' : '';
+  devs.filter(d => q ? (d.name + d.ip + d.mac).toLowerCase().includes(q) : (showOff || d.active || d.full)).forEach(d => {
+    const row = document.createElement('div');
+    row.className = 'dev' + (d.active ? '' : ' off');
+    row.innerHTML = `<div class="grow"><div class="name"></div><div class="sub"></div></div>
+      <label class="switch"><input type="checkbox"><span class="slider"></span></label>`;
+    row.querySelector('.name').textContent = d.name;
+    row.querySelector('.sub').textContent = (d.active ? 'в сети · ' : 'не в сети · ') + (d.ip && d.ip !== '0.0.0.0' ? d.ip : d.mac) +
+      (d.other ? ' · назначена другая политика' : '');
+    const cb = row.querySelector('input'); cb.checked = d.full;
+    cb.onchange = async () => {
+      if (d.other && cb.checked && !confirm('У этого устройства уже есть другая политика доступа. Заменить?')) { cb.checked = false; return; }
+      cb.disabled = true;
+      try { await call('POST', '/api/device', {mac: d.mac, full: cb.checked});
+            d.full = cb.checked; d.other = false;
+            toast(cb.checked ? d.name + ': весь трафик через VPN' : d.name + ': как обычно'); }
+      catch (e) { cb.checked = !cb.checked; toast(e.message, true); }
+      cb.disabled = false; renderDevices();
+    };
+    box.appendChild(row);
+  });
+}
+const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+
+$('save').onclick = e => busy(e.target, 'Сохраняю…', async () => {
+  await call('POST', '/api/lists', {proxy: lines('proxy'), direct: lines('direct')});
+  await loadLists(); toast('Сохранено, VPN перезапущен'); setTimeout(loadStatus, 15000);
+});
+$('update').onclick = e => busy(e.target, 'Скачиваю…', async () => {
+  const r = await call('POST', '/api/update');
+  toast(r.failed && r.failed.length ? 'Обновлено, кроме: ' + r.failed.join(', ') : 'Списки обновлены');
+  if (!$('loadChips')) { loadChips(); if (cur >= 0) openList(); }
+  setTimeout(loadStatus, 15000);
+});
+$('restart').onclick = e => busy(e.target, 'Перезапускаю…', async () => {
+  await call('POST', '/api/restart'); toast('Перезапущено'); setTimeout(loadStatus, 15000);
+});
+$('filter').oninput = renderDevices;
+
+// ----- серверы -----
+async function loadServers() {
+  const st = await call('GET', '/api/servers');
+  $('subUrl').value = st.url; $('subBtn').textContent = st.url ? 'Обновить' : 'Загрузить';
+  const box = $('servers'); box.innerHTML = '';
+  if (!st.servers.length) return;
+  const opts = [{tag:'auto', name:'Автоматически', sub:'самый быстрый из работающих, проверка раз в минуту'}]
+    .concat(st.servers.map(s => ({tag:s.tag, name:s.name, sub:s.addr + ' · ' + s.kind})));
+  opts.forEach(o => {
+    const row = document.createElement('label'); row.className = 'srv';
+    row.innerHTML = '<input type="radio" name="srv"><div><div class="name"></div><div class="sub"></div></div>';
+    row.querySelector('.name').textContent = o.name; row.querySelector('.sub').textContent = o.sub;
+    const r = row.querySelector('input'); r.checked = st.mode === o.tag;
+    r.onchange = async () => {
+      document.querySelectorAll('[name=srv]').forEach(x => x.disabled = true);
+      try { await call('POST', '/api/server', {mode: o.tag}); toast('Переключено, VPN перезапущен'); setTimeout(loadStatus, 15000); }
+      catch (e) { toast(e.message, true); }
+      loadServers();
+    };
+    box.appendChild(row);
+  });
+}
+$('subBtn').onclick = e => busy(e.target, 'Загружаю…', async () => {
+  const st = await call('POST', '/api/sub', {url: $('subUrl').value.trim()});
+  toast('Серверов в подписке: ' + st.servers.length); loadServers(); setTimeout(loadStatus, 15000);
+});
+
+// ----- проверка сайта -----
+async function doCheck() {
+  const q = $('checkQ').value.trim(); if (!q) return;
+  $('verdict').textContent = 'Проверяю…';
+  try {
+    const r = await call('GET', '/api/check?q=' + encodeURIComponent(q));
+    $('verdict').innerHTML = r.vpn ? '<b class="ok">Через VPN</b> — ' : '<b class="dir">Напрямую</b> — ';
+    $('verdict').append(r.why + (r.entry ? ' (запись: ' + r.entry + ')' : ''));
+  } catch (e) { $('verdict').textContent = e.message; }
+}
+$('checkBtn').onclick = doCheck;
+$('checkQ').onkeydown = e => { if (e.key === 'Enter') doCheck(); };
+
+// ----- просмотр списков -----
+let cur = -1, shown = 0, browseTimer;
+const fmt = n => n.toLocaleString('ru-RU');
+async function loadChips() {
+  const ls = await call('GET', '/api/listinfo');
+  $('chips').innerHTML = '';
+  ls.forEach((l, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (i === cur ? ' on' : '');
+    b.textContent = `${l.name}: ${fmt(l.total)} ${l.ip ? 'адресов' : 'сайтов'}`;
+    b.onclick = () => { cur = cur === i ? -1 : i; $('browseQ').value = ''; loadChips(); openList(); };
+    $('chips').appendChild(b);
+  });
+}
+async function openList(append) {
+  $('browser').style.display = cur < 0 ? 'none' : '';
+  if (cur < 0) return;
+  if (!append) { shown = 0; $('entries').innerHTML = ''; }
+  const r = await call('GET', `/api/browse?list=${cur}&offset=${shown}&q=` + encodeURIComponent($('browseQ').value.trim()));
+  r.items.forEach(t => { const d = document.createElement('div'); d.textContent = t; $('entries').appendChild(d); });
+  shown += r.items.length;
+  $('found').textContent = $('browseQ').value.trim() ? 'найдено: ' + fmt(r.found) : 'всего: ' + fmt(r.found);
+  $('more').style.display = shown < r.found ? '' : 'none';
+  $('more').textContent = `Показать ещё (осталось ${fmt(r.found - shown)})`;
+}
+$('browseQ').oninput = () => { clearTimeout(browseTimer); browseTimer = setTimeout(() => openList().catch(e => toast(e.message, true)), 300); };
+$('more').onclick = () => openList(true).catch(e => toast(e.message, true));
+$('showOff').onclick = () => { showOff = !showOff; renderDevices(); };
+
+$('loadChips').onclick = e => busy(e.target, 'Загружаю…', loadChips);
+loadServers().catch(e => toast(e.message, true));
+loadStatus(); loadLists().catch(e => toast(e.message, true)); loadDevices().catch(e => toast(e.message, true));
+setInterval(loadStatus, 30000);
+</script>
+</body>
+</html>

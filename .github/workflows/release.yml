@@ -1,0 +1,34 @@
+# Тег vX.Y.Z → сборки под все архитектуры Keenetic/Entware → GitHub Release
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./... && go test ./...
+      - name: build
+        run: |
+          mkdir dist
+          # имя файла = архитектура Entware: mipsel (MT7621 и др.), mips, aarch64, armv7
+          for t in mipsel:mipsle mips:mips aarch64:arm64 armv7:arm; do
+            name=${t%%:*}; arch=${t#*:}
+            GOOS=linux GOARCH=$arch GOMIPS=softfloat GOARM=7 CGO_ENABLED=0 \
+              go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o dist/keenway-$name
+          done
+          cp deploy/S99keenway install.sh dist/
+          cd dist && sha256sum * > sha256sums.txt
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --title "$GITHUB_REF_NAME"
