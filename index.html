@@ -75,6 +75,7 @@
         <div class="hint" style="margin:0" id="exit"></div>
       </div>
       <button class="ghost" id="restart">Перезапустить</button>
+      <button class="ghost" id="power" style="display:none"></button>
     </div>
   </section>
 
@@ -164,6 +165,9 @@ async function loadStatus() {
   try {
     const s = await call('GET', '/api/status');
     $('dot').className = 'dot ' + (s.running && s.exitIP ? 'ok' : 'bad');
+    vpnOn = s.running; $('power').style.display = '';
+    $('power').textContent = s.running ? 'Выключить' : 'Включить';
+    $('restart').style.display = s.running ? '' : 'none';
     $('state').textContent = !s.running ? 'VPN выключен' : s.exitIP ? 'VPN работает' : 'VPN запущен, но сервер не отвечает';
     $('exit').textContent = s.exitIP ? 'Внешний адрес через VPN: ' + s.exitIP : '';
     $('updated').textContent = s.listsUpdated ? 'Последнее обновление: ' + s.listsUpdated : 'Списки ещё не загружались';
@@ -215,6 +219,15 @@ $('update').onclick = e => busy(e.target, 'Скачиваю…', async () => {
   if (!$('loadChips')) { loadChips(); if (cur >= 0) openList(); }
   setTimeout(loadStatus, 15000);
 });
+let vpnOn = false;
+$('power').onclick = e => {
+  if (vpnOn && !confirm('Выключить VPN? Заблокированные сайты перестанут открываться, пока не включите обратно (в том числе после перезагрузки роутера).')) return;
+  busy(e.target, vpnOn ? 'Выключаю…' : 'Включаю…', async () => {
+    await call('POST', '/api/power', {on: !vpnOn});
+    toast(vpnOn ? 'VPN выключен' : 'VPN включается…'); $('state').textContent = 'Проверяю…';
+    setTimeout(loadStatus, vpnOn ? 1000 : 15000);
+  });
+};
 $('restart').onclick = e => busy(e.target, 'Перезапускаю…', async () => {
   await call('POST', '/api/restart'); toast('Перезапущено'); setTimeout(loadStatus, 15000);
 });

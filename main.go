@@ -60,6 +60,7 @@ func main() {
 	api("GET /api/lists", getLists)
 	api("POST /api/lists", saveLists)
 	api("POST /api/update", updateGeo)
+	api("POST /api/power", power)
 	api("POST /api/restart", func(*http.Request) (any, error) { return nil, restart() })
 	api("GET /api/listinfo", listsInfo)
 	api("GET /api/browse", browse)
@@ -84,10 +85,20 @@ func api(pattern string, h func(*http.Request) (any, error)) {
 	})
 }
 
+// XKEEN_FOREGROUND: без него xkeen -start/-stop/-restart уходит в фон и возвращается сразу
 func run(name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
-	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+datDir, "PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-	out, err := cmd.CombinedOutput()
+	cmd.Env = append(os.Environ(), "XKEEN_FOREGROUND=1", "XRAY_LOCATION_ASSET="+datDir, "PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+	// вывод — в файл, а не в pipe: запущенный xkeen'ом xray наследует его, и pipe не закрылся бы никогда
+	f, err := os.CreateTemp("", "keenway-*.out")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	cmd.Stdout, cmd.Stderr = f, f
+	err = cmd.Run()
+	out, _ := os.ReadFile(f.Name())
 	return string(out), err
 }
 
@@ -111,11 +122,46 @@ func status(*http.Request) (any, error) {
 }
 
 func restart() error {
+	if _, err := run("pidof", "xray"); err != nil {
+		return nil // VPN выключен: настройки сохранены, применятся при включении
+	}
 	out, err := run("xkeen", "-restart")
 	if err != nil {
 		return fmt.Errorf("перезапуск не удался: %s", out)
 	}
 	return nil
+}
+
+const xkeenInit = "/opt/etc/init.d/S05xkeen"
+
+var startAutoRe = regexp.MustCompile(`(?m)^start_auto="[a-z]*"`)
+
+// power включает/выключает VPN; выключенный не поднимется и после перезагрузки роутера
+func power(r *http.Request) (any, error) {
+	var req struct{ On bool }
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&req); err != nil {
+		return nil, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	b, err := os.ReadFile(xkeenInit)
+	if err != nil {
+		return nil, err
+	}
+	state, cmd := "off", "-stop"
+	if req.On {
+		state, cmd = "on", "-start"
+	}
+	if !startAutoRe.Match(b) {
+		return nil, errors.New("не нашёл настройку автозапуска в " + xkeenInit)
+	}
+	if err := os.WriteFile(xkeenInit, startAutoRe.ReplaceAll(b, []byte(`start_auto="`+state+`"`)), 0755); err != nil {
+		return nil, err
+	}
+	if out, err := run("xkeen", cmd); err != nil {
+		return nil, fmt.Errorf("xkeen %s не удался: %s", cmd, lastLine(out))
+	}
+	return nil, nil
 }
 
 // ---------- свои списки сайтов ----------
